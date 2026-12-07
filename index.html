@@ -663,8 +663,8 @@
     <div class="dock-items">
       <span class="turn-counter" id="turn-counter">第 1 回合</span>
       <div class="dock-group" role="group" aria-label="3D 视角">
-        <button class="dock-btn active" data-cam="tabletop">桌面面对面</button>
-        <button class="dock-btn" data-cam="tactical">战棋斜视</button>
+        <button class="dock-btn active" data-cam="turn">回合视角 3D</button>
+        <button class="dock-btn" data-cam="overhead">俯视面对面</button>
         <button class="dock-btn" data-cam="showcase">360° 鉴赏</button>
       </div>
       <div class="dock-group">
@@ -919,7 +919,7 @@
       // 1. Scene, Renderer & Studio Lighting
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x090d16);
-      scene.fog = new THREE.FogExp2(0x090d16, 0.018);
+      scene.fog = new THREE.FogExp2(0x090d16, 0.026);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1233,8 +1233,8 @@
       goldRim.position.y = -0.235; boardGroup.add(goldRim);
 
       const tablePlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(46, 46),
-        new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.88, metalness: 0.1 })
+        new THREE.PlaneGeometry(160, 160),
+        new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.15 })
       );
       tablePlane.rotation.x = -Math.PI / 2; tablePlane.position.y = -0.45; tablePlane.receiveShadow = true; scene.add(tablePlane);
 
@@ -1715,10 +1715,11 @@
             SoundFX.enabled = data.soundEnabled;
             document.getElementById('btn-sound').textContent = SoundFX.enabled ? '🔊 音效' : '🔇 静音';
           }
-          if (data.camMode && ['tabletop', 'tactical', 'showcase'].includes(data.camMode)) {
-            camState.mode = data.camMode;
+          if (data.camMode) {
+            const migrated = ['turn', 'overhead', 'showcase'].includes(data.camMode) ? data.camMode : 'turn';
+            camState.mode = migrated;
             document.querySelectorAll('.dock-btn[data-cam]').forEach(b => {
-              b.classList.toggle('active', b.dataset.cam === data.camMode);
+              b.classList.toggle('active', b.dataset.cam === migrated);
             });
           }
           return true;
@@ -2116,6 +2117,7 @@
 
           rebuildSLGOverlays();
           renderHUD();
+          if (camState.mode === 'turn') syncTurnCamera(false);
 
           const oppInCheck = isInCheck(state.board, state.turn);
           const anyMoves = hasAnyLegalMove(state.turn);
@@ -2382,44 +2384,85 @@
       }
 
       /* =====================================================================
-         CAMERA CONTROLLER (Auto Frustum Fit on 13" Tablet & Mobile Portrait)
+         CAMERA CONTROLLER — AUTO TURN-FOLLOWING 3D PERSPECTIVE FOR FACE-TO-FACE
+         - Landscape (Left → White vs Right ← Black): camera.up = (0, 0, -1)
+           White turn: camera sits behind White (-X), heroic 3D perspective facing Left player (→)!
+           Black turn: camera smoothly arcs over board behind Black (+X), facing Right player (←)!
+         - Portrait (Bottom ↑ White vs Top ↓ Black): camera.up = (1, 0, 0)
+           White turn: behind White (-X), facing Bottom player (↑)!
+           Black turn: behind Black (+X), facing Top player (↓)!
          ===================================================================== */
+      const HERO_TILT = 0.78; // ~45° heroic behind-the-army 3D perspective
       const camState = {
-        mode: 'tabletop',
-        theta: 0, phi: 0.08, radius: 14.8,
-        targetTheta: 0, targetPhi: 0.08, targetRadius: 14.8,
+        mode: 'turn', // 'turn' | 'overhead' | 'showcase'
+        signedTilt: -HERO_TILT,
+        targetSignedTilt: -HERO_TILT,
+        sideOffset: 0,
+        targetSideOffset: 0,
+        theta: 0.6,
+        targetTheta: 0.6,
+        phi: 0.96,
+        targetPhi: 0.96,
+        radius: 17.6,
+        targetRadius: 17.6,
+        upVec: new THREE.Vector3(0, 0, -1),
+        targetUpVec: new THREE.Vector3(0, 0, -1),
         autoSpin: false
       };
 
-      function computeSafeRadius(baseDist) {
+      function computeSafeRadius(tiltAbs) {
+        const fovFactor = 2 * Math.tan((camera.fov * Math.PI) / 360);
         const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        const frontShift = 4.46 * Math.sin(tiltAbs);
+        const depthSpan = 8.92 * Math.cos(tiltAbs) + 2.2 * Math.sin(tiltAbs);
+
         if (state.currentLayout === 'portrait') {
-          return Math.max(baseDist, 8.92 / (0.92 * 0.728 * aspect));
+          const rHoriz = frontShift + 8.92 / (0.92 * fovFactor * aspect);
+          const rVert = depthSpan / (0.56 * fovFactor);
+          return Math.max(15.5, rHoriz, rVert);
         }
-        const horizNeeded = 8.92 / (0.68 * 0.728 * aspect);
-        const vertNeeded = 8.92 / (0.80 * 0.728);
-        return Math.max(baseDist, horizNeeded, vertNeeded);
+        // Landscape: board's wide Z-axis maps vertically; X-depth maps horizontally between Left & Right HUDs
+        const rVert = frontShift + 8.92 / (0.82 * fovFactor);
+        const rHoriz = depthSpan / (0.66 * fovFactor * aspect);
+        return Math.max(14.6, rVert, rHoriz);
       }
 
-      function applyCameraPreset(mode) {
-        camState.mode = mode;
+      function syncTurnCamera(immediate = false) {
         const isPortrait = state.currentLayout === 'portrait';
-        if (mode === 'tabletop') {
-          camState.targetTheta = isPortrait ? -Math.PI / 2 : 0;
-          camState.targetPhi = 0.08;
-          camState.targetRadius = computeSafeRadius(14.6);
+        if (camState.mode === 'turn') {
+          const sign = state.turn === 'w' ? -1 : 1;
+          camState.targetSignedTilt = sign * HERO_TILT;
+          camState.targetSideOffset = 0;
+          camState.targetRadius = computeSafeRadius(HERO_TILT);
+          camState.targetUpVec.set(isPortrait ? 1 : 0, 0, isPortrait ? 0 : -1);
           camState.autoSpin = false;
-        } else if (mode === 'tactical') {
-          camState.targetTheta = isPortrait ? -Math.PI / 2 + 0.25 : 0.32;
-          camState.targetPhi = 0.72;
-          camState.targetRadius = computeSafeRadius(13.2);
+        } else if (camState.mode === 'overhead') {
+          camState.targetSignedTilt = 0;
+          camState.targetSideOffset = 0;
+          camState.targetRadius = computeSafeRadius(0);
+          camState.targetUpVec.set(isPortrait ? 1 : 0, 0, isPortrait ? 0 : -1);
           camState.autoSpin = false;
-        } else if (mode === 'showcase') {
+        } else if (camState.mode === 'showcase') {
           camState.targetTheta = 0.6;
-          camState.targetPhi = 1.0;
-          camState.targetRadius = isPortrait ? computeSafeRadius(12.5) : 10.2;
+          camState.targetPhi = 0.96;
+          camState.targetRadius = isPortrait ? computeSafeRadius(0.6) : 11.4;
+          camState.targetUpVec.set(0, 1, 0);
           camState.autoSpin = true;
         }
+
+        if (immediate) {
+          camState.signedTilt = camState.targetSignedTilt;
+          camState.sideOffset = camState.targetSideOffset;
+          camState.theta = camState.targetTheta;
+          camState.phi = camState.targetPhi;
+          camState.radius = camState.targetRadius;
+          camState.upVec.copy(camState.targetUpVec);
+        }
+      }
+
+      function applyCameraPreset(mode, immediate = false) {
+        camState.mode = mode;
+        syncTurnCamera(immediate);
       }
 
       /* =====================================================================
@@ -2445,7 +2488,11 @@
         renderer.domElement.setPointerCapture(e.pointerId);
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activePointers.size === 1) {
-          dragStart = { x: e.clientX, y: e.clientY, theta: camState.targetTheta, phi: camState.targetPhi };
+          dragStart = {
+            x: e.clientX, y: e.clientY,
+            theta: camState.targetTheta, phi: camState.targetPhi,
+            signedTilt: camState.targetSignedTilt, sideOffset: camState.targetSideOffset
+          };
           isDragging = false;
         } else if (activePointers.size === 2) {
           const pts = [...activePointers.values()];
@@ -2460,7 +2507,7 @@
           if (activePointers.size === 2 && prevPinchDist) {
             const pts = [...activePointers.values()];
             const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-            camState.targetRadius = Math.max(7.2, Math.min(34, camState.targetRadius + (prevPinchDist - dist) * 0.03));
+            camState.targetRadius = Math.max(8.0, Math.min(36, camState.targetRadius + (prevPinchDist - dist) * 0.032));
             prevPinchDist = dist;
             return;
           }
@@ -2469,8 +2516,16 @@
             if (Math.hypot(dx, dy) > 9) {
               isDragging = true;
               camState.autoSpin = false;
-              camState.targetTheta = dragStart.theta - dx * 0.0065;
-              camState.targetPhi = Math.max(0.06, Math.min(1.22, dragStart.phi - dy * 0.0055));
+              if (camState.mode === 'showcase') {
+                camState.targetTheta = dragStart.theta - dx * 0.0065;
+                camState.targetPhi = Math.max(0.06, Math.min(1.22, dragStart.phi - dy * 0.0055));
+              } else if (state.currentLayout === 'landscape') {
+                camState.targetSignedTilt = Math.max(-1.18, Math.min(1.18, dragStart.signedTilt - dx * 0.0052));
+                camState.targetSideOffset = Math.max(-0.42, Math.min(0.42, dragStart.sideOffset - dy * 0.0042));
+              } else {
+                camState.targetSignedTilt = Math.max(-1.18, Math.min(1.18, dragStart.signedTilt + dy * 0.0052));
+                camState.targetSideOffset = Math.max(-0.42, Math.min(0.42, dragStart.sideOffset - dx * 0.0042));
+              }
             }
           }
           return;
@@ -2497,7 +2552,7 @@
 
       renderer.domElement.addEventListener('wheel', (e) => {
         e.preventDefault();
-        camState.targetRadius = Math.max(7.2, Math.min(34, camState.targetRadius + e.deltaY * 0.009));
+        camState.targetRadius = Math.max(8.0, Math.min(36, camState.targetRadius + e.deltaY * 0.009));
       }, { passive: false });
 
       function handleBoardTap(r, c) {
@@ -2553,6 +2608,7 @@
         rebuildAll3DPieces();
         rebuildSLGOverlays();
         renderHUD();
+        if (camState.mode === 'turn') syncTurnCamera(false);
         saveMatchState();
         showPhaseBanner('w', false);
       }
@@ -2581,6 +2637,7 @@
         rebuildAll3DPieces();
         rebuildSLGOverlays();
         renderHUD();
+        if (camState.mode === 'turn') syncTurnCamera(false);
         saveMatchState();
         SoundFX.select();
       }
@@ -2652,18 +2709,37 @@
         const dt = Math.min(clock.getDelta(), 0.05);
         const elapsed = clock.getElapsedTime();
 
-        if (camState.autoSpin) camState.targetTheta += dt * 0.28;
-        camState.theta += (camState.targetTheta - camState.theta) * Math.min(1, dt * 7);
-        camState.phi += (camState.targetPhi - camState.phi) * Math.min(1, dt * 7);
-        camState.radius += (camState.targetRadius - camState.radius) * Math.min(1, dt * 7);
+        // Smooth Camera Up-Vector & Position Crane Arc
+        camState.upVec.lerp(camState.targetUpVec, Math.min(1, dt * 6.5));
+        if (camState.upVec.lengthSq() < 0.001) camState.upVec.copy(camState.targetUpVec);
+        else camState.upVec.normalize();
+        camera.up.copy(camState.upVec);
 
-        const sinPhi = Math.sin(camState.phi);
-        camera.position.set(
-          camState.radius * sinPhi * Math.sin(camState.theta),
-          camState.radius * Math.cos(camState.phi),
-          camState.radius * sinPhi * Math.cos(camState.theta)
-        );
-        camera.lookAt(0, 0.15, 0);
+        camState.radius += (camState.targetRadius - camState.radius) * Math.min(1, dt * 6);
+
+        if (camState.mode === 'showcase') {
+          if (camState.autoSpin) camState.targetTheta += dt * 0.28;
+          camState.theta += (camState.targetTheta - camState.theta) * Math.min(1, dt * 6.5);
+          camState.phi += (camState.targetPhi - camState.phi) * Math.min(1, dt * 6.5);
+          const sinPhi = Math.sin(camState.phi);
+          camera.position.set(
+            camState.radius * sinPhi * Math.sin(camState.theta),
+            camState.radius * Math.cos(camState.phi),
+            camState.radius * sinPhi * Math.cos(camState.theta)
+          );
+          camera.lookAt(0, 0.22, 0);
+        } else {
+          // Smooth Tabletop Turn-Following Overhead Crane Arc (Left White <-> Right Black)
+          camState.signedTilt += (camState.targetSignedTilt - camState.signedTilt) * Math.min(1, dt * 4.6);
+          camState.sideOffset += (camState.targetSideOffset - camState.sideOffset) * Math.min(1, dt * 6);
+          const cosSide = Math.cos(camState.sideOffset);
+          camera.position.set(
+            camState.radius * Math.sin(camState.signedTilt) * cosSide,
+            camState.radius * Math.cos(camState.signedTilt) * cosSide,
+            camState.radius * Math.sin(camState.sideOffset)
+          );
+          camera.lookAt(0, 0.18, 0);
+        }
 
         pieceGroup.children.forEach(pMesh => {
           pMesh.children.forEach(ch => { if (ch.userData.spinGem) ch.rotation.y += dt * 1.6; });
@@ -2722,6 +2798,7 @@
         rebuildAll3DPieces();
         rebuildSLGOverlays();
         renderHUD();
+        syncTurnCamera(true);
         if (state.history.length > 0 && !state.gameOver) {
           showToast(`已恢复上次对局（第 ${state.fullMoveNumber} 回合）`);
         } else if (state.gameOver) {
@@ -2729,6 +2806,7 @@
         }
       } else {
         startNewStandardGame();
+        syncTurnCamera(true);
       }
       animate();
       document.getElementById('loading-screen').classList.add('hidden');
