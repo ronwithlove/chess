@@ -1,0 +1,33 @@
+{
+  "name": "皇冠战棋 3D · Crown Tactics Chess",
+  "short_name": "皇冠战棋",
+  "description": "日式 SLG 风格的 Three.js 全 3D 国际象棋本地双人面对面对战，适配 13 寸平板与手机全屏离线畅玩。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "lang": "zh-CN",
+  "categories": ["games", "board"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

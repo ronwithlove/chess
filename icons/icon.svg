@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#1f2e4d"/>
+      <stop offset="58%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#070b14"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#fff4cc"/>
+      <stop offset="45%" stop-color="#eab854"/>
+      <stop offset="100%" stop-color="#8f631b"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="20%" y1="10%" x2="80%" y2="95%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="50%" stop-color="#f2e7ce"/>
+      <stop offset="100%" stop-color="#cbb27c"/>
+    </linearGradient>
+    <radialGradient id="gemCyan" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRed" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Deep Midnight Board Background -->
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+
+  <!-- Subtle 2x2 SLG Chess Tile Grid Background -->
+  <g opacity="0.16">
+    <rect x="64" y="64" width="192" height="192" rx="18" fill="#efe7d5"/>
+    <rect x="256" y="256" width="192" height="192" rx="18" fill="#efe7d5"/>
+    <rect x="256" y="64" width="192" height="192" rx="18" fill="#38bdf8"/>
+    <rect x="64" y="256" width="192" height="192" rx="18" fill="#f43f5e"/>
+  </g>
+
+  <!-- Ambient Faction Glows -->
+  <circle cx="170" cy="340" r="150" fill="url(#glowCyan)"/>
+  <circle cx="360" cy="180" r="140" fill="url(#glowRed)"/>
+
+  <!-- Outer Gilded Tactical Frame -->
+  <rect x="24" y="24" width="464" height="464" rx="88" fill="none" stroke="url(#gold)" stroke-width="8" opacity="0.88"/>
+  <rect x="42" y="42" width="428" height="428" rx="74" fill="none" stroke="#fde68a" stroke-width="2" opacity="0.3"/>
+
+  <!-- Glowing SLG Magic Circle Under Piece -->
+  <ellipse cx="256" cy="396" rx="140" ry="38" fill="none" stroke="#38bdf8" stroke-width="6" opacity="0.72"/>
+  <ellipse cx="256" cy="396" rx="116" ry="29" fill="rgba(56,189,248,0.18)" stroke="#7dd3fc" stroke-width="3"/>
+
+  <!-- Heroic 3D-Style Sovereign Crown King Figurine -->
+  <!-- Pedestal -->
+  <ellipse cx="256" cy="392" rx="94" ry="28" fill="url(#gold)" stroke="#6e4b12" stroke-width="5"/>
+  <ellipse cx="256" cy="382" rx="80" ry="21" fill="url(#ivory)" stroke="#b68831" stroke-width="4"/>
+
+  <!-- Armored Royal Torso & Crown -->
+  <path d="M180 374 C180 310, 198 265, 166 204 L216 232 L238 172 L256 196 L274 172 L296 232 L346 204 C314 265, 332 310, 332 374 Z"
+        fill="url(#ivory)" stroke="#6e4b12" stroke-width="7" stroke-linejoin="round"/>
+
+  <!-- Royal Gold Cross Finial -->
+  <path d="M240 86 h32 v28 h28 v30 h-28 v28 h-32 v-28 h-28 v-30 h28 z"
+        fill="url(#gold)" stroke="#6e4b12" stroke-width="6" stroke-linejoin="round"/>
+
+  <!-- Gold Collar Trim -->
+  <path d="M196 322 Q256 296 316 322" fill="none" stroke="url(#gold)" stroke-width="14" stroke-linecap="round"/>
+  <path d="M206 238 L256 264 L306 238" fill="none" stroke="url(#gold)" stroke-width="9" stroke-linejoin="round"/>
+
+  <!-- Glowing Sapphire Arcane Core Gem -->
+  <polygon points="256,236 286,276 256,316 226,276" fill="url(#gemCyan)" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>
+</svg>
